@@ -62,6 +62,8 @@ jobs:
     name: ${{ inputs.steps }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    env:
+      GATE_KEY: ${{ inputs.runtime }} ${{ inputs.install }} ${{ inputs.node-version }} ${{ inputs.steps }}${{ inputs.working-directory != '.' && format(' {0}', inputs.working-directory) || '' }}
 
     steps:
       - name: Skip a tree this gate already passed
@@ -69,7 +71,7 @@ jobs:
         uses: max-network/.github/.github/actions/verified-tree@main
         with:
           mode: lookup
-          key: ${{ inputs.runtime }} ${{ inputs.install }} ${{ inputs.node-version }} ${{ inputs.steps }}${{ inputs.working-directory != '.' && format(' {0}', inputs.working-directory) || '' }}
+          key: ${{ env.GATE_KEY }}
 
       - uses: actions/checkout@v7
         if: steps.verified.outputs.verified != 'true'
@@ -143,39 +145,14 @@ jobs:
           workflow-token: ${{ github.token }}
           working-directory: ${{ inputs.working-directory }}
 
-      - name: Restore the gate cache
-        if: steps.verified.outputs.verified != 'true' && inputs.cache-path != ''
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ inputs.cache-path }}
-          key: ${{ inputs.cache-key }}-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ${{ inputs.cache-key }}-${{ runner.os }}-
-
-      - name: Run gate
+      - name: Gate
         if: steps.verified.outputs.verified != 'true'
-        working-directory: ${{ inputs.working-directory }}
-        env:
-          RUNNER_CMD: ${{ inputs.runtime == 'bun' && 'bun' || 'npm' }}
-          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
-          STEPS: ${{ inputs.steps }}
-        run: |
-          for s in $STEPS; do
-            echo "::group::$RUNNER_CMD run $s"
-            "$RUNNER_CMD" run "$s"
-            echo "::endgroup::"
-          done
-
-      - name: Save the gate cache
-        if: steps.verified.outputs.verified != 'true' && inputs.cache-path != '' && !cancelled()
-        uses: actions/cache/save@v6
+        uses: max-network/.github/.github/actions/gate@main
         with:
-          path: ${{ inputs.cache-path }}
-          key: ${{ inputs.cache-key }}-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Record the verified tree
-        if: steps.verified.outputs.verified != 'true'
-        uses: max-network/.github/.github/actions/verified-tree@main
-        with:
-          mode: record
-          key: ${{ inputs.runtime }} ${{ inputs.install }} ${{ inputs.node-version }} ${{ inputs.steps }}${{ inputs.working-directory != '.' && format(' {0}', inputs.working-directory) || '' }}
+          steps: ${{ inputs.steps }}
+          runner: ${{ inputs.runtime == 'bun' && 'bun' || 'npm' }}
+          working-directory: ${{ inputs.working-directory }}
+          packages-token: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+          verified-key: ${{ env.GATE_KEY }}
+          cache-path: ${{ inputs.cache-path }}
+          cache-key: ${{ inputs.cache-key }}

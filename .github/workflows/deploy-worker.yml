@@ -98,6 +98,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     env:
+      GATE_KEY: npm auto ${{ inputs.node-version }} ${{ inputs.check }}${{ inputs.working-directory != '.' && format(' {0}', inputs.working-directory) || '' }}
       RELEASING: ${{ inputs.release && github.ref == format('refs/heads/{0}', inputs.production-branch) }}
     defaults:
       run:
@@ -130,43 +131,18 @@ jobs:
         uses: max-network/.github/.github/actions/verified-tree@main
         with:
           mode: lookup
-          key: npm auto ${{ inputs.node-version }} ${{ inputs.check }}${{ inputs.working-directory != '.' && format(' {0}', inputs.working-directory) || '' }}
-
-      - name: Restore the gate cache
-        if: inputs.check != '' && steps.verified.outputs.verified != 'true' && inputs.cache-path != ''
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ inputs.cache-path }}
-          key: ${{ inputs.cache-key }}-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            ${{ inputs.cache-key }}-${{ runner.os }}-
+          key: ${{ env.GATE_KEY }}
 
       - name: Gate
         if: inputs.check != '' && steps.verified.outputs.verified != 'true'
-        env:
-          STEPS: ${{ inputs.check }}
-          NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || github.token }}
-          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || github.token }}
-        run: |
-          for s in $STEPS; do
-            echo "::group::npm run $s"
-            npm run "$s"
-            echo "::endgroup::"
-          done
-
-      - name: Save the gate cache
-        if: inputs.check != '' && steps.verified.outputs.verified != 'true' && inputs.cache-path != '' && !cancelled()
-        uses: actions/cache/save@v6
+        uses: max-network/.github/.github/actions/gate@main
         with:
-          path: ${{ inputs.cache-path }}
-          key: ${{ inputs.cache-key }}-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Record the verified tree
-        if: inputs.check != '' && steps.verified.outputs.verified != 'true'
-        uses: max-network/.github/.github/actions/verified-tree@main
-        with:
-          mode: record
-          key: npm auto ${{ inputs.node-version }} ${{ inputs.check }}${{ inputs.working-directory != '.' && format(' {0}', inputs.working-directory) || '' }}
+          steps: ${{ inputs.check }}
+          working-directory: ${{ inputs.working-directory }}
+          packages-token: ${{ secrets.GH_PACKAGES_TOKEN || github.token }}
+          verified-key: ${{ env.GATE_KEY }}
+          cache-path: ${{ inputs.cache-path }}
+          cache-key: ${{ inputs.cache-key }}
 
       - name: Pre-deploy
         if: inputs.pre-deploy != ''
