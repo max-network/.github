@@ -1,0 +1,73 @@
+name: Gate
+description: >-
+  Runs package scripts in order as a quality gate, restoring and saving an optional cache
+  around them, and records the tree with verified-tree once they pass. Look the tree up
+  with verified-tree (mode lookup, same key) first and skip this action on a hit.
+
+inputs:
+  steps:
+    description: "Space-separated package scripts to run in order."
+    required: true
+  runner:
+    description: "`npm` or `bun`, the command that runs each script."
+    required: false
+    default: npm
+  working-directory:
+    description: "Directory holding the package.json whose scripts run."
+    required: false
+    default: "."
+  packages-token:
+    description: "Token exported as GH_PACKAGES_TOKEN and NODE_AUTH_TOKEN for the scripts."
+    required: false
+    default: ""
+  verified-key:
+    description: "verified-tree key recorded after the gate passed; the lookup must use the same."
+    required: true
+  cache-path:
+    description: "Paths restored before and saved after the scripts. Empty caches nothing."
+    required: false
+    default: ""
+  cache-key:
+    description: "Key prefix for cache-path entries."
+    required: false
+    default: check
+
+runs:
+  using: composite
+  steps:
+    - name: Restore the gate cache
+      if: inputs.cache-path != ''
+      uses: actions/cache/restore@v6
+      with:
+        path: ${{ inputs.cache-path }}
+        key: ${{ inputs.cache-key }}-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: |
+          ${{ inputs.cache-key }}-${{ runner.os }}-
+
+    - name: Run gate
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        RUNNER_CMD: ${{ inputs.runner }}
+        STEPS: ${{ inputs.steps }}
+        GH_PACKAGES_TOKEN: ${{ inputs.packages-token }}
+        NODE_AUTH_TOKEN: ${{ inputs.packages-token }}
+      run: |
+        for s in $STEPS; do
+          echo "::group::$RUNNER_CMD run $s"
+          "$RUNNER_CMD" run "$s"
+          echo "::endgroup::"
+        done
+
+    - name: Save the gate cache
+      if: inputs.cache-path != '' && !cancelled()
+      uses: actions/cache/save@v6
+      with:
+        path: ${{ inputs.cache-path }}
+        key: ${{ inputs.cache-key }}-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+    - name: Record the verified tree
+      uses: max-network/.github/.github/actions/verified-tree@main
+      with:
+        mode: record
+        key: ${{ inputs.verified-key }}

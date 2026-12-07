@@ -186,6 +186,10 @@ tree, so the gate runs once instead of up to four times. The record is an artifa
 the tree and a hash of `key`; only runs of the repository itself count, never a fork's. The
 lookup needs `actions: read`; without it the lookup misses and the gate simply runs.
 
+`.github/actions/gate` is the gate itself for `check.yml` and `deploy-worker.yml`: it runs the
+package scripts in `steps` with `runner` (npm or bun), restores and saves `cache-path` around
+them, and records the tree under `verified-key`. Skip it when the lookup with the same key hits.
+
 ## Setup Bun
 
 `.github/actions/setup-bun` (`bun-version`, or `bun-version-file` for package.json's `packageManager`,
