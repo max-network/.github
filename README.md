@@ -59,6 +59,30 @@ repository root:
 Use one `cache-key` in both callers so a deploy and a pull request share the entries their
 branches can reach.
 
+`check.yml` can split a gate whose tests outgrow one runner. `shard-steps` names the scripts that
+run in `shards` parallel jobs next to the one that runs `steps`, and each of those jobs gets
+`GATE_SHARD=<index>/<shards>` in its environment for the test runner's own sharding:
+
+```yaml
+    with:
+      steps: "build typecheck lint"
+      shard-steps: "test:shard"
+      shards: 4
+```
+
+```json
+"test:shard": "vitest run --shard=${GATE_SHARD:-1/1}"
+```
+
+A `plan` job looks the tree up once, so a verified tree starts no runner, and a `verified` job
+records it only after every job passed. Each job keeps its own `cache-path` entries (`cache-key`
+plus `-shard-<index>-of-<shards>`; the `steps` job keeps the plain key). The verified-tree key
+includes `shard-steps` and `shards`, so a split gate never matches the record of a one-job gate,
+and `deploy-worker.yml` cannot skip on it: run the split gate as the deploy's own job (call
+`check.yml`, or the repository's own check workflow, and `needs:` it) and pass `check: ""` to
+`deploy-worker.yml`. Without `shard-steps` the gate stays one job, named after `steps`, and keeps
+its key and cache entries.
+
 On a pull request `check.yml` also checks the lockfile it installs from (`package-lock.json`
 for npm, `bun.lock` for bun, or the one the custom `install` names). It fails when the
 dependencies in `package.json` changed but that lockfile did not, and it warns about any
