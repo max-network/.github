@@ -21,8 +21,9 @@ inputs:
     required: false
     default: ""
   verified-key:
-    description: "verified-tree key recorded after the gate passed; the lookup must use the same."
-    required: true
+    description: "verified-tree key recorded after the gate passed; the lookup must use the same. Empty records nothing, for one job of a gate split over several."
+    required: false
+    default: ""
   cache-path:
     description: "Paths restored before and saved after the scripts. Empty caches nothing."
     required: false
@@ -67,6 +68,7 @@ runs:
         key: ${{ inputs.cache-key }}-${{ runner.os }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     - name: Record the verified tree
+      if: inputs.verified-key != ''
       uses: max-network/.github/.github/actions/verified-tree@main
       with:
         mode: record

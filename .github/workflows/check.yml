@@ -47,6 +47,18 @@ on:
         description: "Key prefix for cache-path entries. Change it to start from an empty cache."
         type: string
         default: check
+      shard-steps:
+        description: >-
+          Space-separated package scripts run in `shards` parallel jobs next to the one that runs
+          `steps`, each with `GATE_SHARD=<index>/<shards>` in its environment for the test
+          runner's own sharding (e.g. `vitest run --shard=$GATE_SHARD`). The tree is recorded as
+          verified once every job passed. Empty, the default, keeps the gate one job.
+        type: string
+        default: ""
+      shards:
+        description: "How many jobs run `shard-steps`."
+        type: number
+        default: 1
     secrets:
       GH_PACKAGES_TOKEN:
         description: "Classic PAT tried first for private dependencies. Optional; a caller in another org passes it by name."
@@ -57,13 +69,54 @@ permissions:
   contents: read
   packages: read
 
+env:
+  GATE_KEY: ${{ inputs.runtime }} ${{ inputs.install }} ${{ inputs.node-version }} ${{ inputs.steps }}${{ inputs.working-directory != '.' && format(' {0}', inputs.working-directory) || '' }}${{ inputs.shard-steps != '' && format(' + {0} x{1}', inputs.shard-steps, inputs.shards) || '' }}
+
 jobs:
+  plan:
+    name: plan
+    if: inputs.shard-steps != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      verified: ${{ steps.verified.outputs.verified }}
+      parts: ${{ steps.parts.outputs.parts }}
+    steps:
+      - name: Skip a tree this gate already passed
+        id: verified
+        uses: max-network/.github/.github/actions/verified-tree@main
+        with:
+          mode: lookup
+          key: ${{ env.GATE_KEY }}
+
+      - name: One job for steps, one per shard
+        id: parts
+        env:
+          STEPS: ${{ inputs.steps }}
+          SHARD_STEPS: ${{ inputs.shard-steps }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          case "$SHARDS" in
+            ''|*[!0-9]*|0) echo "::error::shards must be a positive whole number, got '$SHARDS'"; exit 1 ;;
+          esac
+          parts=$(jq -cn --arg steps "$STEPS" --arg shard_steps "$SHARD_STEPS" --argjson count "$SHARDS" '
+            (if $steps == "" then [] else [{name: $steps, steps: $steps, shard: "", cache: ""}] end)
+            + [range(1; $count + 1) | "\(.)/\($count)" as $shard
+                | {name: "\($shard_steps) \($shard)", steps: $shard_steps, shard: $shard, cache: "-shard-\(.)-of-\($count)"}]')
+          echo "parts=$parts" >> "$GITHUB_OUTPUT"
+
   check:
-    name: ${{ inputs.steps }}
+    name: ${{ matrix.part.name }}
+    needs: plan
+    if: ${{ !cancelled() && needs.plan.result != 'failure' && needs.plan.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.timeout-minutes }}
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.parts || format('[{{"name":{0},"steps":{0},"shard":"","cache":""}}]', toJSON(inputs.steps))) }}
     env:
-      GATE_KEY: ${{ inputs.runtime }} ${{ inputs.install }} ${{ inputs.node-version }} ${{ inputs.steps }}${{ inputs.working-directory != '.' && format(' {0}', inputs.working-directory) || '' }}
+      GATE_SHARD: ${{ matrix.part.shard }}
 
     steps:
       - name: Skip a tree this gate already passed
@@ -149,10 +202,23 @@ jobs:
         if: steps.verified.outputs.verified != 'true'
         uses: max-network/.github/.github/actions/gate@main
         with:
-          steps: ${{ inputs.steps }}
+          steps: ${{ matrix.part.steps }}
           runner: ${{ inputs.runtime == 'bun' && 'bun' || 'npm' }}
           working-directory: ${{ inputs.working-directory }}
           packages-token: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
-          verified-key: ${{ env.GATE_KEY }}
+          verified-key: ${{ inputs.shard-steps == '' && env.GATE_KEY || '' }}
           cache-path: ${{ inputs.cache-path }}
-          cache-key: ${{ inputs.cache-key }}
+          cache-key: ${{ inputs.cache-key }}${{ matrix.part.cache }}
+
+  verified:
+    name: verified
+    needs: [plan, check]
+    if: inputs.shard-steps != '' && needs.plan.outputs.verified != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Record the verified tree
+        uses: max-network/.github/.github/actions/verified-tree@main
+        with:
+          mode: record
+          key: ${{ env.GATE_KEY }}
