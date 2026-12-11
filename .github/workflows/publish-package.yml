@@ -72,6 +72,9 @@ on:
       GH_PACKAGES_TOKEN:
         description: "Classic PAT tried first for GitHub Packages. Optional."
         required: false
+      MAXHEALTH_NPM_TOKEN:
+        description: "npm.maxhealth.tech install token for @babelfhir-ts/* dependencies. Optional; a caller in another org passes it by name."
+        required: false
       NPM_TOKEN:
         description: "npmjs token. Without it, npmjs publishes use OIDC trusted publishing."
         required: false
@@ -133,6 +136,7 @@ jobs:
         with:
           command: ${{ inputs.install != 'auto' && inputs.install || (inputs.runtime == 'bun' && 'bun install --frozen-lockfile' || 'npm ci') }}
           pat: ${{ secrets.GH_PACKAGES_TOKEN }}
+          registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
           workflow-token: ${{ github.token }}
 
       # Only a 404 means "not published yet"; any other registry error stops the run rather

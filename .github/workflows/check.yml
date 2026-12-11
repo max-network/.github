@@ -63,6 +63,9 @@ on:
       GH_PACKAGES_TOKEN:
         description: "Classic PAT tried first for private dependencies. Optional; a caller in another org passes it by name."
         required: false
+      MAXHEALTH_NPM_TOKEN:
+        description: "npm.maxhealth.tech install token for @babelfhir-ts/* dependencies. Optional; a caller in another org passes it by name."
+        required: false
 
 permissions:
   actions: read
@@ -195,6 +198,7 @@ jobs:
         with:
           command: ${{ inputs.install != 'auto' && inputs.install || (inputs.runtime == 'bun' && 'bun install --frozen-lockfile' || 'npm ci') }}
           pat: ${{ secrets.GH_PACKAGES_TOKEN }}
+          registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
           workflow-token: ${{ github.token }}
           working-directory: ${{ inputs.working-directory }}
 
