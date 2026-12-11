@@ -15,6 +15,10 @@ inputs:
   workflow-token:
     description: The calling job's github.token, tried second.
     required: true
+  registry-token:
+    description: MAXHEALTH_NPM_TOKEN, the npm.maxhealth.tech install token for @babelfhir-ts/*. May be empty.
+    required: false
+    default: ""
   working-directory:
     description: Directory the install runs in, relative to the workspace.
     required: false
@@ -29,7 +33,9 @@ runs:
         INSTALL_CMD: ${{ inputs.command }}
         PAT: ${{ inputs.pat }}
         WORKFLOW_TOKEN: ${{ inputs.workflow-token }}
+        REGISTRY_TOKEN: ${{ inputs.registry-token }}
       run: |
+        if [ -n "$REGISTRY_TOKEN" ]; then export MAXHEALTH_NPM_TOKEN="$REGISTRY_TOKEN"; fi
         log=$(mktemp)
         for label in GH_PACKAGES_TOKEN "workflow token"; do
           case "$label" in
