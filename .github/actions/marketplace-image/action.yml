@@ -1,0 +1,92 @@
+name: Marketplace image
+description: >-
+  Copies an image already pushed to one ECR registry into AWS Marketplace-owned repositories under the same tag,
+  without rebuilding it: pulls it with the source role, scans it with Trivy, and pushes it with the Marketplace role.
+  A repository that does not exist yet (its product has no AddRepositories change set) is skipped with a warning,
+  and a tag an earlier attempt already pushed is kept, since Marketplace tags are immutable.
+
+inputs:
+  source-image:
+    description: "Image to copy, with its tag, e.g. 123456789012.dkr.ecr.us-east-1.amazonaws.com/app:1.2.3."
+    required: true
+  source-role:
+    description: "Role ARN that may pull source-image."
+    required: true
+  marketplace-role:
+    description: "Role ARN in the seller account that may push to the repositories."
+    required: true
+  repositories:
+    description: "Space-separated repository names in the Marketplace registry, e.g. seller-namespace/app."
+    required: true
+  marketplace-account:
+    description: "Account that owns the AWS Marketplace registry."
+    required: false
+    default: '709825985650'
+  aws-region:
+    description: "Region of both registries."
+    required: false
+    default: us-east-1
+
+runs:
+  using: composite
+  steps:
+    - name: Configure AWS credentials (source registry)
+      uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      with:
+        role-to-assume: ${{ inputs.source-role }}
+        aws-region: ${{ inputs.aws-region }}
+
+    - name: Login to the source registry
+      uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+
+    - name: Pull the image
+      shell: bash
+      env:
+        SOURCE: ${{ inputs.source-image }}
+      run: docker pull "$SOURCE"
+
+    - name: Configure AWS credentials (Marketplace registry)
+      uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+      with:
+        role-to-assume: ${{ inputs.marketplace-role }}
+        aws-region: ${{ inputs.aws-region }}
+
+    - name: Login to the Marketplace registry
+      uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      with:
+        registries: ${{ inputs.marketplace-account }}
+
+    - name: Scan the image
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        version: v0.70.0
+        image-ref: ${{ inputs.source-image }}
+        scanners: vuln
+        severity: CRITICAL,HIGH
+        ignore-unfixed: true
+        exit-code: '1'
+
+    - name: Push to the Marketplace repositories
+      shell: bash
+      env:
+        SOURCE: ${{ inputs.source-image }}
+        REPOSITORIES: ${{ inputs.repositories }}
+        ACCOUNT: ${{ inputs.marketplace-account }}
+        REGION: ${{ inputs.aws-region }}
+      run: |
+        set -euo pipefail
+        tag="${SOURCE##*:}"
+        registry="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
+        for repository in $REPOSITORIES; do
+          if ! aws ecr describe-repositories --registry-id "$ACCOUNT" --repository-names "$repository" >/dev/null 2>&1; then
+            echo "::warning::$repository is not in the Marketplace registry yet; skipped."
+            continue
+          fi
+          if aws ecr describe-images --registry-id "$ACCOUNT" --repository-name "$repository" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+            echo "::notice::$repository:$tag already exists; keeping it."
+            continue
+          fi
+          docker tag "$SOURCE" "$registry/$repository:$tag"
+          docker push "$registry/$repository:$tag"
+          echo "Pushed $registry/$repository:$tag" >> "$GITHUB_STEP_SUMMARY"
+        done
