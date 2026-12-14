@@ -242,6 +242,24 @@ you pass, so mint that token for the target repository's org; it works across or
     branch-prefix: release/
 ```
 
+## Marketplace image
+
+`.github/actions/marketplace-image` copies an image a release already pushed to ECR into AWS
+Marketplace-owned repositories under the same tag, without rebuilding it: it pulls with
+`source-role`, scans with Trivy (fixable CRITICAL or HIGH fails), and pushes with
+`marketplace-role`. A repository that does not exist yet is skipped with a warning, and a tag an
+earlier attempt pushed is kept, since Marketplace tags are immutable. The job needs
+`id-token: write`.
+
+```yaml
+- uses: max-network/.github/.github/actions/marketplace-image@main
+  with:
+    source-image: ${{ needs.image.outputs.image }}
+    source-role: ${{ vars.IMAGE_ROLE_ARN }}
+    marketplace-role: ${{ vars.MARKETPLACE_IMAGE_ROLE_ARN }}
+    repositories: seller-namespace/app
+```
+
 ## Deploying a Worker
 
 One caller per environment, so beta and production share every step:
