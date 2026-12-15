@@ -248,7 +248,9 @@ you pass, so mint that token for the target repository's org; it works across or
 Marketplace-owned repositories under the same tag, without rebuilding it: it pulls with
 `source-role`, scans with Trivy (fixable CRITICAL or HIGH fails), and pushes with
 `marketplace-role`. A repository that does not exist yet is skipped with a warning, and a tag an
-earlier attempt pushed is kept, since Marketplace tags are immutable. The job needs
+earlier attempt pushed is kept, since Marketplace tags are immutable. The Marketplace registry grants
+sellers image calls only, so both checks read the answer of `DescribeImages`: access denied means the
+repository is not there yet, image not found means it is ready for the tag. The job needs
 `id-token: write`.
 
 ```yaml

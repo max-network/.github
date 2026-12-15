@@ -78,14 +78,21 @@ runs:
         tag="${SOURCE##*:}"
         registry="$ACCOUNT.dkr.ecr.$REGION.amazonaws.com"
         for repository in $REPOSITORIES; do
-          if ! aws ecr describe-repositories --registry-id "$ACCOUNT" --repository-names "$repository" >/dev/null 2>&1; then
-            echo "::warning::$repository is not in the Marketplace registry yet; skipped."
-            continue
-          fi
-          if aws ecr describe-images --registry-id "$ACCOUNT" --repository-name "$repository" --image-ids imageTag="$tag" >/dev/null 2>&1; then
+          if probe=$(aws ecr describe-images --registry-id "$ACCOUNT" --repository-name "$repository" --image-ids imageTag="$tag" 2>&1); then
             echo "::notice::$repository:$tag already exists; keeping it."
             continue
           fi
+          case "$probe" in
+            *ImageNotFoundException*) ;;
+            *AccessDeniedException*)
+              echo "::warning::$repository is not in the Marketplace registry yet, or not granted to this seller; skipped."
+              continue
+              ;;
+            *)
+              echo "$probe" >&2
+              exit 1
+              ;;
+          esac
           docker tag "$SOURCE" "$registry/$repository:$tag"
           docker push "$registry/$repository:$tag"
           echo "Pushed $registry/$repository:$tag" >> "$GITHUB_STEP_SUMMARY"
