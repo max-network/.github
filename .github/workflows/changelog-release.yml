@@ -56,9 +56,16 @@ on:
         description: "Workflow dispatched at the new tag, because tags pushed with GITHUB_TOKEN trigger nothing."
         type: string
         default: publish.yml
+      publish-ref:
+        description: "Ref the publish workflow runs at; empty is the new tag. Pass the base branch when a role the publish assumes trusts only that branch."
+        type: string
+        default: ""
     secrets:
       GH_PACKAGES_TOKEN:
         description: "Classic PAT tried first for private GitHub Packages dependencies. Optional; without it the install uses the workflow token, which needs `packages: read` from the caller."
+        required: false
+      MAXHEALTH_NPM_TOKEN:
+        description: "npm.maxhealth.tech install token for @babelfhir-ts/* dependencies. Optional; a caller in another org passes it by name."
         required: false
 
 permissions:
@@ -188,6 +195,7 @@ jobs:
         with:
           command: bun install --frozen-lockfile
           pat: ${{ secrets.GH_PACKAGES_TOKEN }}
+          registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
           workflow-token: ${{ github.token }}
 
       - name: Stamp changelog entry
@@ -270,13 +278,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PUBLISH_WORKFLOW: ${{ inputs.publish-workflow }}
-        run: gh workflow run "$PUBLISH_WORKFLOW" --ref "v${NEXT}"
+          PUBLISH_REF: ${{ inputs.publish-ref }}
+        run: gh workflow run "$PUBLISH_WORKFLOW" --ref "${PUBLISH_REF:-v$NEXT}"
 
       - name: Summary
         env:
           PUBLISH_WORKFLOW: ${{ inputs.publish-workflow }}
+          PUBLISH_REF: ${{ inputs.publish-ref }}
         run: |
           PACKAGE_NAME=$(jq -r .name package.json)
           echo "### ✅ Released ${PACKAGE_NAME}@${NEXT}" >> "$GITHUB_STEP_SUMMARY"
           echo "- Release: ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${NEXT}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- npm publish will be triggered by ${PUBLISH_WORKFLOW} via the v${NEXT} tag" >> "$GITHUB_STEP_SUMMARY"
+          echo "- npm publish will be triggered by ${PUBLISH_WORKFLOW} at ${PUBLISH_REF:-v$NEXT}" >> "$GITHUB_STEP_SUMMARY"
