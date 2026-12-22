@@ -37,6 +37,13 @@ on:
         description: "Rewrite the open PR's body on every push, with the commits ahead and the time of the update."
         type: boolean
         default: false
+    secrets:
+      APP_ID:
+        description: "GitHub App id. With APP_PRIVATE_KEY the PR is opened and edited as the App, for repos where GITHUB_TOKEN may not open PRs and so the PR's own checks run. Pass it explicitly from another org, where secrets: inherit does not reach."
+        required: false
+      APP_PRIVATE_KEY:
+        description: "Private key of the GitHub App named by APP_ID."
+        required: false
 
 permissions:
   contents: read
@@ -49,15 +56,24 @@ jobs:
     env:
       HEAD_BRANCH: ${{ inputs.head-branch }}
       BASE_BRANCH: ${{ inputs.base-branch }}
+      HAS_APP: ${{ secrets.APP_ID != '' && secrets.APP_PRIVATE_KEY != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
+      - name: App token
+        id: app
+        if: env.HAS_APP == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
       - name: Check if PR exists
         id: check-pr
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
         run: |
           PR_EXISTS=$(gh pr list --base "$BASE_BRANCH" --head "$HEAD_BRANCH" --state open --json number --jq length)
           echo "pr_exists=$PR_EXISTS" >> "$GITHUB_OUTPUT"
@@ -95,7 +111,7 @@ jobs:
       - name: Create PR
         if: steps.check-pr.outputs.pr_exists == '0' && steps.check-diff.outputs.commits_ahead != '0'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           PR_TITLE: ${{ inputs.title != '' && inputs.title || format('🚀 Promote {0} → {1}', inputs.head-branch, inputs.base-branch) }}
           PR_BODY: ${{ steps.body.outputs.text }}
         run: |
@@ -112,7 +128,7 @@ jobs:
       - name: Refresh the open PR
         if: inputs.refresh-body && steps.check-pr.outputs.pr_exists != '0'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.GITHUB_TOKEN }}
           PR_BODY: ${{ steps.body.outputs.text }}
         run: |
           number=$(gh pr list --base "$BASE_BRANCH" --head "$HEAD_BRANCH" --state open --json number --jq '.[0].number')
