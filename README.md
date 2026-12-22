@@ -171,8 +171,17 @@ jobs:
 `note` appends a line to the body (what merging triggers, for instance). `refresh-body: true`
 rewrites the open PR's body on every push with the commits ahead and the time of the update;
 without it the body is written once, when the PR opens. Both work from any org, since this
-repository is public. The PR is opened with the workflow token, so its `pull_request` checks
-wait for approval; an App token would avoid that.
+repository is public. Without more, the PR is opened with the workflow token, so its
+`pull_request` checks wait for approval, and a repository that does not let GitHub Actions open
+pull requests gets none. Pass a GitHub App as `APP_ID` and `APP_PRIVATE_KEY` and the PR is opened
+and edited as the App instead. From another org, pass them by name, since `secrets: inherit`
+does not cross orgs:
+
+```yaml
+    secrets:
+      APP_ID: ${{ secrets.APP_ID }}
+      APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+```
 
 `.github/workflows/retry.yml`:
 
