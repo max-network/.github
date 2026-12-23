@@ -54,6 +54,13 @@ on:
           backport does not move `latest` back to an older line.
         type: string
         default: legacy
+      working-directory:
+        description: >-
+          Directory of the package to publish, for a workspace that installs at the repository
+          root and publishes several packages, one call each. Leave `tag-release` off there, since
+          the `v<version>` tags of two packages can collide.
+        type: string
+        default: "."
       prerelease:
         description: >-
           Channel for a prerelease such as `beta`. Publishes
@@ -143,6 +150,7 @@ jobs:
       # than turning into a publish attempt that fails with an unrelated write error.
       - name: Publish if the version is new
         id: probe
+        working-directory: ${{ inputs.working-directory }}
         env:
           PAT: ${{ secrets.GH_PACKAGES_TOKEN }}
           WORKFLOW_TOKEN: ${{ github.token }}
