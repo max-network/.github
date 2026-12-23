@@ -3,9 +3,6 @@ name: Test scripts
 on:
   pull_request:
     paths: ["scripts/**", ".github/actions/**", ".github/workflows/test-scripts.yml"]
-  push:
-    branches: [main]
-    paths: ["scripts/**", ".github/actions/**"]
 
 permissions:
   contents: read

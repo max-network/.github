@@ -24,7 +24,7 @@ One definition means one place to fix each of those.
 | `publish-package.yml` | Build, gate and publish a package. Defaults to GitHub Packages; set `registry` to publish to public npm. Skips cleanly when the version is already on the registry. |
 | `check.yml` | The PR quality gate. Called directly on `pull_request` and reused by a repo's publish workflow so both run the identical suite. |
 | `auto-pr.yml` | Keeps a standing promotion PR open from the staging branch to `main`. |
-| `changelog-release.yml` | Changelog-driven npm release: stamps `[Unreleased]`, tags, cuts a GitHub Release, syncs the staging branch and dispatches the caller's `publish.yml`. The next version follows the newer of the registry's latest and the repository's own `v*` tags (`scripts/next-version.ts`), so private packages work too. Runs `scripts/changelog.ts` from this repository, and refuses a release or staging sync that changes an already released section. Installs through the shared install action, so callers grant `packages: read` and may pass `GH_PACKAGES_TOKEN` for private dependencies. Used by prefab and mcp-http. |
+| `changelog-release.yml` | Changelog-driven npm release: stamps `[Unreleased]`, tags, cuts a GitHub Release, syncs the staging branch and dispatches the caller's `publish.yml`. The next version follows the newer of the registry's latest and the repository's own `v*` tags (`scripts/next-version.ts`), so private packages work too. Runs `scripts/changelog.ts` from this repository, and refuses a release or staging sync that changes an already released section. Installs through the shared install action, so callers grant `packages: read` and may pass `GH_PACKAGES_TOKEN` for private dependencies. With `verified-key`, it records the release commit's tree once its checks and build passed, so a publish gating with the same key skips them. Used by prefab and mcp-http. |
 | `changelog-guard.yml` | PR check that every released `CHANGELOG.md` section still matches the base branch. |
 | `python-check.yml` | ruff + pytest under uv across a Python version matrix. |
 | `pyproject-version.yml` | Reads the `pyproject.toml` version and reports whether it is already tagged. The PyPI upload stays in the caller, since trusted publishing rejects reusable workflows. |
@@ -234,7 +234,8 @@ gate's last step) and finds the record again (`mode: lookup`, as its first). A p
 push that merges it, the promotion pull request and the push to `main` usually carry the same
 tree, so the gate runs once instead of up to four times. The record is an artifact named after
 the tree and a hash of `key`; only runs of the repository itself count, never a fork's. The
-lookup needs `actions: read`; without it the lookup misses and the gate simply runs.
+lookup needs `actions: read`; without it the lookup misses and the gate simply runs. `tree` names
+another tree than the commit under test's, e.g. a release commit the run made itself.
 
 `.github/actions/gate` is the gate itself for `check.yml` and `deploy-worker.yml`: it runs the
 package scripts in `steps` with `runner` (npm or bun), restores and saves `cache-path` around

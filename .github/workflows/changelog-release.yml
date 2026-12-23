@@ -56,6 +56,10 @@ on:
         description: "Workflow dispatched at the new tag, because tags pushed with GITHUB_TOKEN trigger nothing."
         type: string
         default: publish.yml
+      verified-key:
+        description: "verified-tree key under which the release commit's tree is recorded once the checks and build passed, so the dispatched publish, gating with the same key, skips them. Empty records nothing."
+        type: string
+        default: ""
       publish-ref:
         description: "Ref the publish workflow runs at; empty is the new tag. Pass the base branch when a role the publish assumes trusts only that branch."
         type: string
@@ -240,6 +244,19 @@ jobs:
           git commit -m "chore: release v${NEXT}" || echo "No changes to commit"
           git tag "v${NEXT}"
           git push origin "$BASE_BRANCH" --tags
+
+      - name: Tree of the release commit
+        id: release-tree
+        if: inputs.verified-key != ''
+        run: echo "tree=$(git rev-parse "v${NEXT}^{tree}")" >> "$GITHUB_OUTPUT"
+
+      - name: Record the verified tree
+        if: inputs.verified-key != ''
+        uses: max-network/.github/.github/actions/verified-tree@main
+        with:
+          mode: record
+          key: ${{ inputs.verified-key }}
+          tree: ${{ steps.release-tree.outputs.tree }}
 
       # Best effort: a conflict is reported in the summary, never fails a completed release.
       - name: Sync release commit back into the staging branch
