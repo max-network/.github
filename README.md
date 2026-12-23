@@ -43,6 +43,23 @@ with an `.npmrc` that reads `${GITHUB_TOKEN}`, or tested under bun with a packag
 its root, such as a worker in `worker/`. The install and every step run there. The directory
 joins the verified-tree key only when it is not `.`, so existing callers keep their records.
 
+`publish-package.yml` takes `working-directory` for a workspace that publishes several packages.
+Only the publish runs there; the install and the gate stay at the root. Call it once per package
+with `gate: false` after a shared `check.yml` job:
+
+```yaml
+  publish:
+    needs: check
+    strategy:
+      matrix:
+        package: [first, second]
+    uses: max-network/.github/.github/workflows/publish-package.yml@main
+    with:
+      gate: false
+      working-directory: packages/${{ matrix.package }}
+    secrets: inherit
+```
+
 `check.yml` and `deploy-worker.yml` take `cache-path` (and `cache-key`, default `check`), the
 same inputs as Max-Health-Inc's check workflow: paths restored after the install and saved after
 the gate, for a tool that validates its own incremental state, such as vitest's `fsModuleCache`
