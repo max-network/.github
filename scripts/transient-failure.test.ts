@@ -94,6 +94,22 @@ describe("transient-failure.sh", () => {
     expect(classify(line("build", "Build", "##[error]The runner has received a shutdown signal.")).transient).toBe(true);
   });
 
+  it.each(["error from registry: Data limit exceeded", "toomanyrequests: Rate exceeded"])("retries an image pull the registry throttled: %s", (reason) => {
+    const result = classify(
+      line("check", "Test", `docker: Error response from daemon: ${reason}`),
+      line("check", "Test", "##[error]Process completed with exit code 1."),
+    );
+    expect(result.transient).toBe(true);
+  });
+
+  it("does not retry an image that does not exist", () => {
+    const result = classify(
+      line("check", "Test", "docker: Error response from daemon: manifest unknown: Requested image not found"),
+      line("check", "Test", "##[error]Process completed with exit code 1."),
+    );
+    expect(result.transient).toBe(false);
+  });
+
   it("ignores network words outside an error line", () => {
     expect(classify(line("check", "Test", "auth test: connect ECONNRESET while testing the outage path"), line("check", "Test", "##[error]Process completed with exit code 1.")).transient).toBe(false);
   });
