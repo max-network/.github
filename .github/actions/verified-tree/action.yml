@@ -3,7 +3,7 @@ description: >-
   Records that a git tree passed a gate, and finds that record again, so identical content is
   verified once instead of again on its pull request, its staging branch, the promotion pull
   request and main. Records come from this repository's own runs only; a fork's run cannot
-  vouch for a tree. A failed lookup reports a miss, so the gate runs.
+  vouch for a tree. A failed lookup warns and reports a miss, so the gate runs.
 
 inputs:
   mode:
@@ -52,16 +52,7 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
         NAME: ${{ steps.name.outputs.name }}
-      run: |
-        hits=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$NAME&per_page=30" \
-          --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)] | length' \
-          2>/dev/null || echo 0)
-        if [ "${hits:-0}" -gt 0 ]; then
-          echo "verified=true" >> "$GITHUB_OUTPUT"
-          echo "::notice::Tree ${NAME##*-} already passed this gate; skipping it."
-        else
-          echo "verified=false" >> "$GITHUB_OUTPUT"
-        fi
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/verified-tree-lookup.sh"
 
     - if: inputs.mode == 'record' && steps.name.outputs.name != ''
       shell: bash
