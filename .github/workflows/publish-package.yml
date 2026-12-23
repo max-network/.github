@@ -1,6 +1,6 @@
 name: Publish package
 
-# The one npm publish pipeline: gate via check.yml, then publish package.json's version if the
+# The one npm publish pipeline: gate with check.yml's suite, then publish package.json's version if the
 # registry does not have it yet. Auth tries GH_PACKAGES_TOKEN, then the workflow token, and
 # uses the first one the registry accepts; npmjs without NPM_TOKEN uses OIDC trusted
 # publishing. A caller in another org passes GH_PACKAGES_TOKEN by name, since `inherit` does
@@ -38,7 +38,7 @@ on:
         type: string
         default: "https://npm.pkg.github.com"
       gate:
-        description: "Run check.yml first. Off only when the caller gates the publish in its own `needs` job."
+        description: "Gate in the publish job with check.yml's suite and verified-tree key, so a tree check.yml already passed is only looked up. Off only when the caller gates the publish in its own `needs` job."
         type: boolean
         default: true
       install:
@@ -91,23 +91,14 @@ permissions:
   contents: read
   packages: write
 
-jobs:
-  # Full path, because `./` inside a reusable workflow resolves against the caller.
-  check:
-    if: inputs.gate
-    uses: max-network/.github/.github/workflows/check.yml@main
-    with:
-      node-version: ${{ inputs.node-version }}
-      steps: ${{ inputs.check-steps }}
-      runtime: ${{ inputs.runtime }}
-      install: ${{ inputs.install }}
-    secrets: inherit
+env:
+  GATE_KEY: ${{ inputs.runtime }} ${{ inputs.install }} ${{ inputs.node-version }} ${{ inputs.check-steps }}
 
+jobs:
   publish:
-    needs: check
-    if: ${{ !cancelled() && (needs.check.result == 'success' || needs.check.result == 'skipped') }}
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
       packages: write
       id-token: write
@@ -145,6 +136,23 @@ jobs:
           pat: ${{ secrets.GH_PACKAGES_TOKEN }}
           registry-token: ${{ secrets.MAXHEALTH_NPM_TOKEN }}
           workflow-token: ${{ github.token }}
+
+      - name: Skip a tree check.yml already passed
+        id: verified
+        if: inputs.gate
+        uses: max-network/.github/.github/actions/verified-tree@main
+        with:
+          mode: lookup
+          key: ${{ env.GATE_KEY }}
+
+      - name: Gate
+        if: inputs.gate && steps.verified.outputs.verified != 'true'
+        uses: max-network/.github/.github/actions/gate@main
+        with:
+          steps: ${{ inputs.check-steps }}
+          runner: ${{ inputs.runtime == 'bun' && 'bun' || 'npm' }}
+          packages-token: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+          verified-key: ${{ env.GATE_KEY }}
 
       # Only a 404 means "not published yet"; any other registry error stops the run rather
       # than turning into a publish attempt that fails with an unrelated write error.
