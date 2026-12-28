@@ -76,6 +76,15 @@ repository root:
 Use one `cache-key` in both callers so a deploy and a pull request share the entries their
 branches can reach.
 
+`check.yml` takes `runs-on` (default `ubuntu-latest`), the runner label for every job of the gate.
+A repository with its own CodeBuild runners passes a label that is unique per run, and falls back
+to GitHub's runners when its `CHECK_RUNNER` variable is not set:
+
+```yaml
+    with:
+      runs-on: ${{ vars.CHECK_RUNNER && format('codebuild-{0}-{1}-{2}', vars.CHECK_RUNNER, github.run_id, github.run_attempt) || 'ubuntu-latest' }}
+```
+
 `check.yml` can split a gate whose tests outgrow one runner. `shard-steps` names the scripts that
 run in `shards` parallel jobs next to the one that runs `steps`, and each of those jobs gets
 `GATE_SHARD=<index>/<shards>` in its environment for the test runner's own sharding:
