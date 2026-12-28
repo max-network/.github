@@ -34,6 +34,10 @@ on:
         description: "Fail the gate rather than hang a runner."
         type: number
         default: 10
+      runs-on:
+        description: "Runner label for every job of the gate, e.g. a CodeBuild label for a private repository with its own runners."
+        type: string
+        default: ubuntu-latest
       cache-path:
         description: >-
           Paths restored after install and saved once the gate ran, for tools that keep a sound
@@ -79,7 +83,7 @@ jobs:
   plan:
     name: plan
     if: inputs.shard-steps != ''
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 5
     outputs:
       verified: ${{ steps.verified.outputs.verified }}
@@ -112,7 +116,7 @@ jobs:
     name: ${{ matrix.part.name }}
     needs: plan
     if: ${{ !cancelled() && needs.plan.result != 'failure' && needs.plan.outputs.verified != 'true' }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     strategy:
       fail-fast: false
@@ -218,7 +222,7 @@ jobs:
     name: verified
     needs: [plan, check]
     if: inputs.shard-steps != '' && needs.plan.outputs.verified != 'true'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runs-on }}
     timeout-minutes: 5
     steps:
       - name: Record the verified tree
