@@ -1,8 +1,10 @@
 import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { UNRELEASED_MARKER, bumpProblem, driftedVersions, promoteChangelog } from "./changelog";
 
 const REPO = "https://github.com/acme/pkg";
@@ -204,5 +206,16 @@ describe("bumpProblem", () => {
     expect(check("", "0.1.0", fix)).toBeNull();
     expect(check("0.28.0", "0.27.3", breaking)).toBeNull();
     expect(check("0.28.0", "1.0.0", fix)).toBeNull();
+  });
+});
+
+describe("the scripts outside bun", () => {
+  const scripts = readdirSync(import.meta.dir).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
+
+  it.each(scripts)("%s can be imported by node", (name) => {
+    const url = pathToFileURL(join(import.meta.dir, name)).href;
+    const loaded = spawnSync("node", ["--input-type=module", "-e", `await import(${JSON.stringify(url)})`], { encoding: "utf8" });
+    expect(loaded.stderr).not.toContain("ERR_");
+    expect(loaded.status).toBe(0);
   });
 });

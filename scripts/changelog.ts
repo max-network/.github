@@ -1,5 +1,5 @@
 /**
- * The changelog half of changelog-release.yml, run by bun with node built-ins only.
+ * The changelog half of changelog-release.yml, run by bun or node with node built-ins only.
  *
  *   bun changelog.ts --check <version>     prints promoted | present | missing, writes nothing
  *   bun changelog.ts <version> [date]      stamps [Unreleased] as <version>; exits 1 when missing
@@ -12,7 +12,7 @@
 
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
-import { compareVersions, formatVersion, parseVersion } from "./next-version";
+import { compareVersions, formatVersion, parseVersion } from "./next-version.ts";
 
 export type ChangelogStatus = "promoted" | "present" | "missing";
 
