@@ -4,12 +4,15 @@
  *   bun changelog.ts --check <version>     prints promoted | present | missing, writes nothing
  *   bun changelog.ts <version> [date]      stamps [Unreleased] as <version>; exits 1 when missing
  *   bun changelog.ts --verify <baseRef>    exits 1 when a released section differs from baseRef
+ *   bun changelog.ts --check-bump <latest> <version>
+ *                                          exits 1 when the version does not fit its section
  *
  * CHANGELOG_PATH overrides the default CHANGELOG.md.
  */
 
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { compareVersions, formatVersion, parseVersion } from "./next-version";
 
 export type ChangelogStatus = "promoted" | "present" | "missing";
 
@@ -127,6 +130,44 @@ export function driftedVersions(base: string, head: string): string[] {
   return [...releasedSections(base)].filter(([version, body]) => headSections.get(version) !== body).map(([v]) => v);
 }
 
+const BREAKING = /\*\*breaking\b|^#{3,}.*\bbreaking\b/im;
+
+function sectionOf(source: string, version: string): string {
+  const md = normalize(source);
+  const escaped = escapeForRegExp(version);
+  const heading = new RegExp(`^##\\s*(?:\\[${escaped}\\]|${escaped}(?=\\s|$)).*$`, "m").exec(md);
+  if (heading === null) return "";
+  const rest = md.slice(heading.index + heading[0].length);
+  const next = rest.search(/^##\s/m);
+  return next === -1 ? rest : rest.slice(0, next);
+}
+
+/** Why `version` is the wrong step from `latest` for what its section says, or null. */
+export function bumpProblem(source: string, latest: string, version: string): string | null {
+  if (latest === "") return null;
+  const [from, to] = [parseVersion(latest), parseVersion(version)];
+  if (compareVersions(to, from) <= 0 || (from[0] === 0 && to[0] === 1)) return null;
+
+  const stable = from[0] > 0;
+  const breaking = BREAKING.test(sectionOf(source, version));
+  const breakingStep = stable ? to[0] > from[0] : to[1] > from[1];
+  if (breaking === breakingStep) return null;
+
+  if (breaking) {
+    const expected = formatVersion(stable ? [from[0] + 1, 0, 0] : [0, from[1] + 1, 0]);
+    return `${version} has a breaking change, so it has to be ${expected} (latest is ${latest}).`;
+  }
+  const expected = formatVersion(stable ? [from[0], from[1] + 1, 0] : [0, from[1], from[2] + 1]);
+  return `${version} is the step for a breaking change, but its section has none. Release ${expected}, or mark what breaks with **Breaking:** (latest is ${latest}).`;
+}
+
+function checkBump(latest: string, version: string, path: string): number {
+  const problem = bumpProblem(readFileSync(path, "utf8"), latest, version);
+  if (problem === null) return 0;
+  console.log(problem);
+  return 1;
+}
+
 function verify(baseRef: string, path: string): number {
   const show = spawnSync("git", ["show", `${baseRef}:${path}`], { encoding: "utf8" });
   if (show.status !== 0) {
@@ -150,6 +191,7 @@ function main(argv: string[]): number {
   const [first, second, third] = argv;
 
   if (first === "--verify") return verify(second ?? "origin/main", path);
+  if (first === "--check-bump") return checkBump(second ?? "", third ?? "", path);
 
   const checkOnly = first === "--check";
   const version = checkOnly ? second : first;

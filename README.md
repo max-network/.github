@@ -120,8 +120,9 @@ version lower than the registry's `latest` is published under `backport-dist-tag
 `legacy`), so a backport never moves `latest` to an older line.
 
 `publish-package.yml` takes `require-changelog: true`: a new version is published only when the
-package's `CHANGELOG.md` has a section for it, `## 1.2.3` or `## [1.2.3]`. It is off by default, and a
-`prerelease` is never checked.
+package's `CHANGELOG.md` has a section for it, `## 1.2.3` or `## [1.2.3]`, and the number fits that
+section (see [Choosing the version](#choosing-the-version)). It is off by default, and a `prerelease`
+is never checked.
 
 Max-Health-Inc's **public** repositories call these too, because Max-Health-Inc/.github is
 private and GitHub only lets private repositories use a private repository's workflows.
@@ -439,3 +440,15 @@ the outage is short.
 Releasing means **bumping the version in your PR**. A merge to `main` publishes whatever
 `package.json` says. A merge whose version is already on the registry publishes nothing and
 says so in the run summary, so a docs- or CI-only merge stays green.
+
+### Choosing the version
+
+| Release | Below 1.0 | From 1.0 on |
+| --- | --- | --- |
+| Fix or internal change | patch | patch |
+| Addition that needs no change in a consumer | patch | minor |
+| A consumer has to change something | minor | major |
+
+Mark what breaks in the changelog with `**Breaking:**` and say what to change. A caret range below 1.0
+(`^0.27.1`) takes every patch and stops at the next minor, so consumers edit their range only for a
+release that needs their attention.

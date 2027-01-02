@@ -71,7 +71,8 @@ on:
       require-changelog:
         description: >-
           Refuse to publish a new version that has no section of its own in the package's
-          CHANGELOG.md (`## 1.2.3` or `## [1.2.3]`). Ignored for a `prerelease`.
+          CHANGELOG.md (`## 1.2.3` or `## [1.2.3]`), or whose number does not fit that section: a
+          breaking change takes the minor below 1.0 and the major above. Ignored for a `prerelease`.
         type: boolean
         default: false
     outputs:
@@ -264,6 +265,12 @@ jobs:
           # npm moves `latest` to whatever it publishes last, so a backport would hand new
           # installs the older line.
           LATEST=$(GITHUB_TOKEN="$TOKEN" NODE_AUTH_TOKEN="$TOKEN" npm view "$NAME" dist-tags.latest 2>/dev/null || true)
+          if [ "$REQUIRE_CHANGELOG" = "true" ] && [ -z "$PRERELEASE" ]; then
+            PROBLEM=$(bun "$RUNNER_TEMP/org-ci/scripts/changelog.ts" --check-bump "$LATEST" "$VERSION") || {
+              echo "::error file=CHANGELOG.md::$PROBLEM"
+              exit 1
+            }
+          fi
           DIST_TAG=latest
           if [ -n "$PRERELEASE" ]; then
             DIST_TAG="$PRERELEASE"

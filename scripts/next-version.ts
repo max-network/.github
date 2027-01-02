@@ -19,26 +19,26 @@ export interface VersionSources {
 
 const STABLE_TAG = /^v\d+\.\d+\.\d+$/;
 
-function parse(value: string): Version {
+export function parseVersion(value: string): Version {
   const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(value.trim());
   if (!match) throw new Error(`${value} is not a major.minor.patch version`);
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
-function compare(a: Version, b: Version): number {
+export function compareVersions(a: Version, b: Version): number {
   return a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 }
 
-const format = (v: Version): string => v.join(".");
+export const formatVersion = (v: Version): string => v.join(".");
 
 export function nextVersion({ packageVersion, registryLatest, tags }: VersionSources): string {
-  const pkg = parse(packageVersion);
+  const pkg = parseVersion(packageVersion);
   const released = [...(registryLatest ? [registryLatest] : []), ...tags.filter((tag) => STABLE_TAG.test(tag))]
-    .map(parse)
-    .sort(compare)
+    .map(parseVersion)
+    .sort(compareVersions)
     .at(-1);
-  if (!released || compare(pkg, released) > 0) return format(pkg);
-  return format([released[0], released[1], released[2] + 1]);
+  if (!released || compareVersions(pkg, released) > 0) return formatVersion(pkg);
+  return formatVersion([released[0], released[1], released[2] + 1]);
 }
 
 if (import.meta.main) {
