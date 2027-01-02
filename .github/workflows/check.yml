@@ -135,6 +135,7 @@ jobs:
     steps:
       - name: Skip a tree this gate already passed
         id: verified
+        if: needs.plan.result == 'skipped'
         uses: max-network/.github/.github/actions/verified-tree@main
         with:
           mode: lookup
