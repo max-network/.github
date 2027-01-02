@@ -51,6 +51,13 @@ on:
         description: "Key prefix for cache-path entries. Change it to start from an empty cache."
         type: string
         default: check
+      build-output:
+        description: >-
+          Files and directories `steps` builds, one per line, relative to the repository root,
+          stored for deploy-worker.yml to deploy from a run of the same tree. Name the same ones
+          there. Never a file holding a secret. Empty, the default, stores nothing.
+        type: string
+        default: ""
       shard-steps:
         description: >-
           Space-separated package scripts run in `shards` parallel jobs next to the one that runs
@@ -128,6 +135,7 @@ jobs:
     steps:
       - name: Skip a tree this gate already passed
         id: verified
+        if: needs.plan.result == 'skipped'
         uses: max-network/.github/.github/actions/verified-tree@main
         with:
           mode: lookup
@@ -217,6 +225,15 @@ jobs:
           verified-key: ${{ inputs.shard-steps == '' && env.GATE_KEY || '' }}
           cache-path: ${{ inputs.cache-path }}
           cache-key: ${{ inputs.cache-key }}${{ matrix.part.cache }}
+
+      - name: Store the build output
+        if: steps.verified.outputs.verified != 'true' && inputs.build-output != '' && matrix.part.shard == ''
+        continue-on-error: true
+        uses: max-network/.github/.github/actions/build-output@main
+        with:
+          mode: save
+          path: ${{ inputs.build-output }}
+          key: node ${{ inputs.node-version }}
 
   verified:
     name: verified

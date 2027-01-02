@@ -347,6 +347,26 @@ promotion pull request it updates start at the same moment, so give both callers
 `concurrency` group, e.g. `gate-${{ github.event.pull_request.head.sha || github.sha }}` with
 `cancel-in-progress: false`: the second one waits for the first and then finds its record.
 
+When that build is slow and the gate builds the same files, name them as `build-output` in both
+`check.yml` and `deploy-worker.yml`:
+
+```yaml
+    with:
+      build-output: |
+        public/generated
+        node_modules/.cache/generated.json
+```
+
+`check.yml` stores them after the job that runs `steps`, as an artifact named after the git tree,
+the paths and the Node version, kept for 3 days. `deploy-worker.yml` puts them in place after the
+install, on staging and again on production when the merge has the same tree. An output is used
+only if a run of this repository made it, that run's commit has the tree being deployed, and its
+digest matches; otherwise the build starts from nothing. The build still runs, so let it keep a
+file only when a content hash of its inputs and of the file itself says it is current. An artifact
+works across runner kinds and branches, which `cache-path` does not: runners with and without
+`zstd` keep separate caches, and a branch cannot read another branch's cache. Never name a file
+that holds a secret.
+
 Versions come from `@max-health-inc/config/vite/release`, which the worker lists as a dev
 dependency. The checkout keeps full history and tags, so beta deploys as a pre-release of the
 next tag (`0.1.5-beta.202611161200.abc1234`) and production as the release

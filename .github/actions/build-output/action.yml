@@ -1,0 +1,68 @@
+name: Build output
+description: >-
+  Hands the files a gate built to a later job or run of the same git tree, so a deploy ships what
+  was checked instead of building it again. `restore` takes an output only from a run of this
+  repository whose own commit has the same tree, checks its digest and writes nothing outside
+  `path`; anything else is a miss, and the caller builds.
+
+inputs:
+  mode:
+    description: "`save` belongs after the gate passed; `restore` sets `restored`."
+    required: true
+  path:
+    description: "Files and directories to hand over, one per line, relative to the repository root. Both sides must name the same ones. Never a file holding a secret: everyone who can read the repository can download an artifact."
+    required: true
+  key:
+    description: "What shaped the output besides the tree, e.g. the Node version. An output only matches the same key and path."
+    required: false
+    default: ""
+  retention-days:
+    description: "How long an output stays available for a later run of the tree."
+    required: false
+    default: "3"
+  token:
+    description: "Token that can read this repository's Actions artifacts (actions: read)."
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  restored:
+    description: "`true` when the output of this tree was restored."
+    value: ${{ steps.restore.outputs.restored || 'false' }}
+
+runs:
+  using: composite
+  steps:
+    - id: name
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        KEY: ${{ inputs.key }} ${{ inputs.path }}
+        RECORD_PREFIX: build-output
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/verified-tree-name.sh"
+
+    - id: restore
+      if: inputs.mode == 'restore' && steps.name.outputs.name != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        NAME: ${{ steps.name.outputs.name }}
+        TREE: ${{ steps.name.outputs.tree }}
+        OUTPUT_PATH: ${{ inputs.path }}
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/build-output.sh" restore
+
+    - if: inputs.mode == 'save' && steps.name.outputs.name != ''
+      shell: bash
+      env:
+        OUTPUT_PATH: ${{ inputs.path }}
+      run: bash "$GITHUB_ACTION_PATH/../../../scripts/build-output.sh" pack
+
+    - if: inputs.mode == 'save' && steps.name.outputs.name != ''
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ steps.name.outputs.name }}
+        path: ${{ runner.temp }}/build-output.tgz
+        retention-days: ${{ inputs.retention-days }}
+        compression-level: 0
+        overwrite: true
+        if-no-files-found: error

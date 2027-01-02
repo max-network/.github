@@ -8,5 +8,5 @@ fi
 key=$(printf '%s' "$KEY" | sha256sum | cut -c1-12)
 echo "tree=$tree" >> "$GITHUB_OUTPUT"
 if [ -n "$tree" ]; then
-  echo "name=verified-$key-$tree" >> "$GITHUB_OUTPUT"
+  echo "name=${RECORD_PREFIX:-verified}-$key-$tree" >> "$GITHUB_OUTPUT"
 fi

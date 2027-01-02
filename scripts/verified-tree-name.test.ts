@@ -41,6 +41,10 @@ describe("verified-tree-name.sh", () => {
     expect(result.output).toBe(`tree=giventree\nname=verified-${keyHash}-giventree\n`);
   });
 
+  it("names another kind of record by its prefix", () => {
+    expect(name({ TREE: "giventree", RECORD_PREFIX: "build-output" }).output).toBe(`tree=giventree\nname=build-output-${keyHash}-giventree\n`);
+  });
+
   it("names nothing when the tree cannot be read", () => {
     const result = name({}, "", 1);
     expect(result.output).toBe("tree=\n");
