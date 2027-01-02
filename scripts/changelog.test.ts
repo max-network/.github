@@ -154,6 +154,14 @@ describe("CLI", () => {
     expect(run(WITH_ENTRIES, ["--check", "0.1.6"]).out).toBe("present");
   });
 
+  it("--check finds a version whose heading has no brackets, and only that exact version", () => {
+    const plain = "# Changelog\n\n## 1.2.3\n\n- One.\n\n## 1.2.2 (2026-08-01)\n\n- Two.\n";
+    expect(run(plain, ["--check", "1.2.3"]).out).toBe("present");
+    expect(run(plain, ["--check", "1.2.2"]).out).toBe("present");
+    expect(run(plain, ["--check", "1.2"]).out).toBe("missing");
+    expect(run(plain, ["--check", "1.2.30"]).out).toBe("missing");
+  });
+
   it("stamps the file in place, and fails a release with nothing documented", () => {
     const r = run(WITH_ENTRIES, ["0.3.8", "2026-08-01"]);
     expect(r.code).toBe(0);

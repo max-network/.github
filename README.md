@@ -119,6 +119,10 @@ with the other installer is what broke legal-web's beta deploy on 2026-11-11.
 version lower than the registry's `latest` is published under `backport-dist-tag` (default
 `legacy`), so a backport never moves `latest` to an older line.
 
+`publish-package.yml` takes `require-changelog: true`: a new version is published only when the
+package's `CHANGELOG.md` has a section for it, `## 1.2.3` or `## [1.2.3]`. It is off by default, and a
+`prerelease` is never checked.
+
 Max-Health-Inc's **public** repositories call these too, because Max-Health-Inc/.github is
 private and GitHub only lets private repositories use a private repository's workflows.
 
@@ -126,7 +130,8 @@ private and GitHub only lets private repositories use a private repository's wor
 
 `scripts/changelog.ts` (bun, node built-ins only, so public callers need no registry token):
 
-- `--check <version>` prints `promoted`, `present` or `missing` and writes nothing.
+- `--check <version>` prints `promoted`, `present` or `missing` and writes nothing. The version's heading may be
+  `## [1.2.3]` or `## 1.2.3`.
 - `<version> [date]` stamps `## [Unreleased]` as the version, keeps a fresh `[Unreleased]` with
   an anchor comment directly under it, and maintains the Keep a Changelog compare links.
 - `--verify <ref>` fails when a released section differs from `<ref>`.

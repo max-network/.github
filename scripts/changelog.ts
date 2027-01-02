@@ -65,7 +65,8 @@ function updateLinks(links: string, version: string): string {
 /** Validate and, when needed, promote `[Unreleased]` to `version`. Pure. */
 export function promoteChangelog(source: string, version: string, date: string): ChangelogResult {
   const md = normalize(source);
-  if (new RegExp(`^##\\s*\\[${escapeForRegExp(version)}\\]`, "m").test(md)) {
+  const escaped = escapeForRegExp(version);
+  if (new RegExp(`^##\\s*(?:\\[${escaped}\\]|${escaped}(?=\\s|$))`, "m").test(md)) {
     return { status: "present", content: source, message: `CHANGELOG: entry for ${version} already present.` };
   }
 
