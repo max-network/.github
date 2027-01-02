@@ -35,6 +35,14 @@ on:
         required: false
         type: string
         default: "check"
+      build-output:
+        description: >-
+          Files and directories check.yml stored with its own `build-output`, one per line, put in
+          place before the gate when a run of the same tree made them. The build still runs and has
+          to keep what is current; without a stored output it builds everything.
+        required: false
+        type: string
+        default: ""
       pre-deploy:
         description: "Command run after the gate and before the migrations, with the Cloudflare credentials."
         required: false
@@ -124,6 +132,15 @@ jobs:
           pat: ${{ secrets.GH_PACKAGES_TOKEN }}
           workflow-token: ${{ github.token }}
           working-directory: ${{ inputs.working-directory }}
+
+      - name: Restore the build output of this tree
+        if: inputs.build-output != ''
+        continue-on-error: true
+        uses: max-network/.github/.github/actions/build-output@main
+        with:
+          mode: restore
+          path: ${{ inputs.build-output }}
+          key: node ${{ inputs.node-version }}
 
       - name: Skip a tree the gate already passed
         id: verified
