@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { UNRELEASED_MARKER, driftedVersions, promoteChangelog } from "./changelog";
+import { UNRELEASED_MARKER, bumpProblem, driftedVersions, promoteChangelog } from "./changelog";
 
 const REPO = "https://github.com/acme/pkg";
 
@@ -154,6 +154,14 @@ describe("CLI", () => {
     expect(run(WITH_ENTRIES, ["--check", "0.1.6"]).out).toBe("present");
   });
 
+  it("--check finds a version whose heading has no brackets, and only that exact version", () => {
+    const plain = "# Changelog\n\n## 1.2.3\n\n- One.\n\n## 1.2.2 (2026-08-01)\n\n- Two.\n";
+    expect(run(plain, ["--check", "1.2.3"]).out).toBe("present");
+    expect(run(plain, ["--check", "1.2.2"]).out).toBe("present");
+    expect(run(plain, ["--check", "1.2"]).out).toBe("missing");
+    expect(run(plain, ["--check", "1.2.30"]).out).toBe("missing");
+  });
+
   it("stamps the file in place, and fails a release with nothing documented", () => {
     const r = run(WITH_ENTRIES, ["0.3.8", "2026-08-01"]);
     expect(r.code).toBe(0);
@@ -163,5 +171,38 @@ describe("CLI", () => {
 
   it("--verify skips cleanly when the base ref is unavailable", () => {
     expect(run(WITH_ENTRIES, ["--verify", "no-such-ref-here"]).code).toBe(0);
+  });
+});
+
+describe("bumpProblem", () => {
+  const fix = "- a fix, nothing breaking about it";
+  const breaking = "- **Breaking:** `open` is now `show`. Rename your calls.";
+  const check = (latest: string, version: string, notes: string, heading = `## ${version}`): string | null =>
+    bumpProblem(`# Changelog\n\n${heading}\n\n${notes}\n\n## ${latest}\n\n${breaking}\n`, latest, version);
+
+  it("keeps a 0.x minor for breaking releases", () => {
+    expect(check("0.27.1", "0.27.2", fix)).toBeNull();
+    expect(check("0.27.1", "0.28.0", breaking)).toBeNull();
+    expect(check("0.27.1", "0.28.0", fix)).toContain("0.27.2");
+    expect(check("0.27.1", "0.27.2", breaking)).toContain("0.28.0");
+  });
+
+  it("keeps a major for breaking releases from 1.0 on", () => {
+    expect(check("2.37.0", "2.37.1", fix)).toBeNull();
+    expect(check("2.37.0", "2.38.0", fix)).toBeNull();
+    expect(check("2.37.0", "3.0.0", breaking)).toBeNull();
+    expect(check("2.37.0", "2.38.0", breaking)).toContain("3.0.0");
+    expect(check("2.37.0", "3.0.0", fix)).toContain("2.38.0");
+  });
+
+  it("reads a bracketed section and a heading that announces the break", () => {
+    expect(check("0.27.1", "0.28.0", breaking, "## [0.28.0] — 2027-01-02")).toBeNull();
+    expect(check("0.27.1", "0.28.0", "### Breaking changes\n\n- `open` is gone")).toBeNull();
+  });
+
+  it("leaves a first release, a backport and the step to 1.0 alone", () => {
+    expect(check("", "0.1.0", fix)).toBeNull();
+    expect(check("0.28.0", "0.27.3", breaking)).toBeNull();
+    expect(check("0.28.0", "1.0.0", fix)).toBeNull();
   });
 });

@@ -68,6 +68,13 @@ on:
           package.json's version, and never tags the commit. Empty publishes the release.
         type: string
         default: ""
+      require-changelog:
+        description: >-
+          Refuse to publish a new version that has no section of its own in the package's
+          CHANGELOG.md (`## 1.2.3` or `## [1.2.3]`), or whose number does not fit that section: a
+          breaking change takes the minor below 1.0 and the major above. Ignored for a `prerelease`.
+        type: boolean
+        default: false
     outputs:
       version:
         description: "The version this run published, or found already published."
@@ -124,7 +131,7 @@ jobs:
           scope: ${{ inputs.scope }}
 
       - uses: max-network/.github/.github/actions/setup-bun@main
-        if: inputs.runtime == 'bun'
+        if: inputs.runtime == 'bun' || inputs.require-changelog
         with:
           bun-version: latest
 
@@ -154,6 +161,21 @@ jobs:
           packages-token: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
           verified-key: ${{ env.GATE_KEY }}
 
+      - name: Checkout the changelog script
+        if: inputs.require-changelog
+        uses: actions/checkout@v7
+        with:
+          repository: max-network/.github
+          ref: main
+          path: .org-ci
+          sparse-checkout: scripts
+          persist-credentials: false
+
+      # The package must not pick the script up, so it leaves the workspace.
+      - name: Move the changelog script out of the workspace
+        if: inputs.require-changelog
+        run: mv .org-ci "$RUNNER_TEMP/org-ci"
+
       # Only a 404 means "not published yet"; any other registry error stops the run rather
       # than turning into a publish attempt that fails with an unrelated write error.
       - name: Publish if the version is new
@@ -166,6 +188,7 @@ jobs:
           REGISTRY: ${{ inputs.registry }}
           BACKPORT_TAG: ${{ inputs.backport-dist-tag }}
           PRERELEASE: ${{ inputs.prerelease }}
+          REQUIRE_CHANGELOG: ${{ inputs.require-changelog }}
         run: |
           set -euo pipefail
           NAME=$(node -p "require('./package.json').name")
@@ -230,9 +253,24 @@ jobs:
             exit 1
           fi
 
+          if [ "$REQUIRE_CHANGELOG" = "true" ] && [ -z "$PRERELEASE" ]; then
+            STATUS=missing
+            [ ! -f CHANGELOG.md ] || STATUS=$(bun "$RUNNER_TEMP/org-ci/scripts/changelog.ts" --check "$VERSION")
+            if [ "$STATUS" != "present" ]; then
+              echo "::error file=CHANGELOG.md::CHANGELOG.md has no section for $VERSION. Add \"## $VERSION\" with what changed before publishing it."
+              exit 1
+            fi
+          fi
+
           # npm moves `latest` to whatever it publishes last, so a backport would hand new
           # installs the older line.
           LATEST=$(GITHUB_TOKEN="$TOKEN" NODE_AUTH_TOKEN="$TOKEN" npm view "$NAME" dist-tags.latest 2>/dev/null || true)
+          if [ "$REQUIRE_CHANGELOG" = "true" ] && [ -z "$PRERELEASE" ]; then
+            PROBLEM=$(bun "$RUNNER_TEMP/org-ci/scripts/changelog.ts" --check-bump "$LATEST" "$VERSION") || {
+              echo "::error file=CHANGELOG.md::$PROBLEM"
+              exit 1
+            }
+          fi
           DIST_TAG=latest
           if [ -n "$PRERELEASE" ]; then
             DIST_TAG="$PRERELEASE"
